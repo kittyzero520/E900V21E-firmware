@@ -6,7 +6,8 @@
 
 - **基线**：`E900V21E_v6j_final.img`（盒子 192.168.1.136 实际刷入的版本，947,537,456 B，md5 `ae3afb7069423ef35f8cee9d4a45b5b5`）。
   - 已逐字节核实：`v6j` 与 `v6k` 仅 `system.PARTITION` 不同；`v6k` 的 system 只比 `v6j` 多 `/bin/stop_daemons.sh` 和 `/etc/init/zz_stopdaemons.rc` 两个文件，其余 2420 项完全相同，boot/vendor/product/skmac/skparam 全部一致。
-- **产物**：`E900V21E_v6n_final.img`（939,034,080 B，md5 `2776284d0076d5ac4a90f8989d8979c0`，头 CRC `1b78df6f`），发布在本仓库 **Releases（tag: `v6n`）**。
+- **产物**：`E900V21E_v6n_final.img`（939,034,080 B，md5 `2776284d0076d5ac4a90f8989d8979c0`，sha256 `34c57f6128dba3467fdff1542ecf5819d174baf6781a38b909df5a3c103d702f`，头 CRC `1b78df6f`），发布在本仓库 **Releases（tag: `v6n`）**。
+  - Release 内以 7z 分卷提供：`E900V21E_v6n_final.7z.001/.002/.003`（共约 350 MB）。3 卷全部下载到同一目录，用 7-Zip / WinRAR 右键解压 `.001` 即可还原出 `E900V21E_v6n_final.img`，可用随附 `SHA256SUMS.txt` 校验。
 - **已作废（勿刷）**：`v6l`、`v6m` 基于 `v6k` 制作，会多带 `zz_stopdaemons` 停守护钩子。
 
 ## 修改点（严格在 v6j 基础上 3 项修复，无其他夹带）
