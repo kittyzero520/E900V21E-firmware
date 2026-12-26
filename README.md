@@ -148,6 +148,64 @@ md5sum E900V21E_v6n_final.img      # macOS 自带命令为 md5 -q E900V21E_v6n_f
 
 > 如果只想用现成固件刷机，到这一步即可，**不需要克隆仓库、不需要安装 Python 或任何编译工具**。
 
+### 4.4 三个关键文件的用途说明（`system_new.PARTITION`、`vendor_new.PARTITION`、`SHA256SUMS.txt`）
+
+在打包和分发过程中会接触到大镜像文件之外的三个文件。本地构建目录 `work/` 中的临时中间产物清理掉也没关系，它们**没有丢失**，都可以从 Release 附件中提取或直接下载、或用脚本随时重新生成：
+
+| 文件名 | 它是什么 | 大小 | 现在从哪里能拿到 |
+|---|---|---:|---|
+| `system_new.PARTITION` | 修改后的 **`/system` 分区镜像**（Android sparse ext4 稀疏格式） | 664,859,512 字节（约 634 MB） | ①已打包在 `E900V21E_v6n_final.img` 里（条目名 `system.PARTITION`），用 `aml_image.py extract` 提取；②用 `build_v6n.sh` 从 v6j 基线重新生成 |
+| `vendor_new.PARTITION` | 修改后的 **`/vendor` 分区镜像**（Android sparse ext4 稀疏格式） | 210,584,400 字节（约 201 MB） | ①已打包在 `E900V21E_v6n_final.img` 里（条目名 `vendor.PARTITION`），用 `aml_image.py extract` 提取；②用 `build_v6n.sh` 重新生成 |
+| `SHA256SUMS.txt` | **SHA-256 校验清单**纯文本（共 4 行，标准 `sha256sum` 格式） | 365 字节 | **直接作为独立附件挂在 [Release v6n 页面](https://github.com/kittyzero520/E900V21E-firmware/releases/tag/v6n)**，不用解压 7z 就能直接下载 |
+
+#### 1. `system_new.PARTITION` 详细说明
+
+- **干什么用**：它装的是修复后的整个 `/system` 分区内容（即加入了 `IcntvHomeShim.apk`、`zz_adb_watchdog.sh`、更新了 `zz_keepadb.rc` 之后的 system）。重打 `aml_image_v2` 固件包时，通过 `--set system=...` 把它替换进容器的 `system` 分区：
+  ```bash
+  python3 tools/aml_image.py repack 原始基线.img 新固件.img \
+    --set system=system_new.PARTITION vendor=vendor_new.PARTITION
+  ```
+  重打时工具会自动为新的 `system` 生成 sha1 校验写入 `system.VERIFY` 并更新容器头 CRC32，其他分区原样保留。
+- **为什么只有 634 MB（而 ext4 原始盘是 1.28 GB）**：它是 Android sparse 稀疏格式，不存储分区里全为 0 的空白块，刷机或 `simg2img` 解包时会还原成完整大小的分区。
+- **怎么单独提取出来**（下载解压好 `E900V21E_v6n_final.img` 后执行）：
+  ```bash
+  python3 tools/aml_image.py extract E900V21E_v6n_final.img system.PARTITION system_new.PARTITION
+  ```
+  提取出来的文件与打包时用的 `system_new.PARTITION` 逐字节一致。
+- **怎么从零重建**：`firmware/v6n/build_v6n.sh` 运行过程中会在其临时目录 `firmware/v6n/build_tmp/` 下生成同名等价物 `system.PARTITION`（重打前最后一步由 `img2simg` 产出）。
+
+#### 2. `vendor_new.PARTITION` 详细说明
+
+- **干什么用**：它装的是修复后的 `/vendor` 分区内容（仅把 `build.prop` 里 9 行桌面属性改为 `app.orchard.tv`，其余 1138 项与 v6j 完全相同）。通过上面的 `--set vendor=vendor_new.PARTITION` 参数替换进容器并自动更新 `vendor.VERIFY`。
+- **怎么单独提取出来**：
+  ```bash
+  python3 tools/aml_image.py extract E900V21E_v6n_final.img vendor.PARTITION vendor_new.PARTITION
+  ```
+- **怎么从零重建**：同 `build_v6n.sh`，产出在 `firmware/v6n/build_tmp/vendor.PARTITION`。
+
+#### 3. `SHA256SUMS.txt` 详细说明
+
+- **内容格式**：共 4 行，每行是“64 位十六进制 SHA-256 + 两个空格 + 文件名”：
+
+  ```text
+  34c57f6128dba3467fdff1542ecf5819d174baf6781a38b909df5a3c103d702f  E900V21E_v6n_final.img
+  be887c8f8b87addef05c7b5e9610d2ba395c1fbd58bb92cf7e64068e92159050  E900V21E_v6n_final.7z.001
+  2a31c2700921fc7f1bba4c4aa89087951c8f7d39f50deabec64787f4dce6a98c  E900V21E_v6n_final.7z.002
+  9f403c511e8ff868250c205a88fb20c0d110b0ecb2a4a4c9debfc80e52b5ed2e  E900V21E_v6n_final.7z.003
+  ```
+
+- **干什么用**：验证下载或转发过程中文件有没有被截断、损坏或被二次篡改。把 `SHA256SUMS.txt` 和这 4 个文件放在**同一个目录**下执行一条命令即可一次性全部核对：
+
+  ```bash
+  # macOS / Linux（macOS 若无 sha256sum 可用 brew install coreutils 或 gsha256sum）
+  sha256sum -c SHA256SUMS.txt
+  # macOS 自带 shasum 也可以：
+  shasum -a 256 -c SHA256SUMS.txt
+  ```
+
+  每行显示 `OK` 即表示该文件与发布时完全一致；只下载了 3 个分卷、尚未解压出 `.img` 时，校验清单会提示 `E900V21E_v6n_final.img` 找不到，这是正常的，解压出 `.img` 后再跑一次或忽略该条提示即可。
+- **为什么仓库 git 里不直接存 `*.PARTITION`**：仓库 `.gitignore` 已排除所有 `*.PARTITION` 等大体积二进制镜像，避免每次构建都在 git 历史里塞进几百 MB 的二进制文件导致仓库膨胀。需要它们时随时可以从 Release 提取或用脚本生成。
+
 ---
 
 ## 5. 三大问题根因与修复详解
@@ -494,7 +552,7 @@ start adbd
   2. `simg2img` 把 sparse 转成 raw ext4；
   3. Homebrew 的 `e2fsprogs` 套件中的 **`debugfs`** 直接对 raw 文件做离线读写（`mkdir` / `write` / `rm`），并用 **`sif`** 显式恢复 `mode` / `uid` / `gid`、用 **`ea_set`** 显式设置 `security.selinux` 扩展属性；
   4. **`e2fsck -fy` + `e2fsck -fn`** 做文件系统一致性检查与终验，避免脏文件系统导致卡 logo；
-  5. `img2simg` 转回 sparse，再用 `aml_image.py repack` 替换目标分区、重算分区 sha1 `VERIFY` 和容器头 CRC32（对齐规则：普通条目按头部 `align=8` 对齐，`VERIFY` 条目固定按 4 字节对齐；`bootloader` 作为 backup 条目与 `aml_sdc_burn.UBOOT` 共享数据偏移的特殊处理也已内置）。
+  5. `img2simg` 转回 sparse（产出中间文件即 `system_new.PARTITION` / `vendor_new.PARTITION`，详见第 4.4 节），再用 `aml_image.py repack` 替换目标分区、重算分区 sha1 `VERIFY` 和容器头 CRC32（对齐规则：普通条目按头部 `align=8` 对齐，`VERIFY` 条目固定按 4 字节对齐；`bootloader` 作为 backup 条目与 `aml_sdc_burn.UBOOT` 共享数据偏移的特殊处理也已内置）。
 - **为什么产物一致**：分区里每个文件的内容哈希、权限、属主、SELinux xattr、build.prop 文本都与脚本预期完全一致；未替换的分区直接拷贝原字节，因此内核、驱动、bootloader 不会有任何交叉污染。
 - **与 Linux 打包的共同风险点**：真正的风险从来不是“在哪个操作系统打包”，而是①基线选错、②文件权限/SELinux 上下文丢失、③ext4 目录项损坏、④容器对齐或 sha1 写错。脚本通过“精确基线 + 显式权限/xattr + `e2fsck -fn` + 全量文件树 diff + 容器自检”把这四点全部锁死。
 
