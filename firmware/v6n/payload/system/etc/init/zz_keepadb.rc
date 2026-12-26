@@ -1,0 +1,13 @@
+on property:sys.usb.config=none
+    setprop persist.sys.usb.config adb
+    setprop sys.usb.config adb
+    start adbd
+
+service zz_adb_watchdog /system/bin/sh /system/bin/zz_adb_watchdog.sh
+    class late_start
+    user root
+    disabled
+    seclabel u:r:shell:s0
+
+on property:sys.boot_completed=1
+    start zz_adb_watchdog

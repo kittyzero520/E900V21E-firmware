@@ -1,0 +1,31 @@
+# Large images / binary partitions (firmware .img is published via GitHub Release assets)
+*.img
+*.PARTITION
+*.ext4
+*.raw
+*.simg
+*.usb
+*.USB
+*.uboot
+*.UBOOT
+*.dtb
+*.bin
+*.idsig
+
+# Build intermediates & extracted stock files
+work/
+extracted/
+repack/
+boot_tmp/
+atv_base/
+andrej-karpathy-skills/
+firmware/v6n/build_tmp/
+firmware/v6n/shim/build_out/
+
+# Root APKs (prebuilt third-party; shim APK is kept under firmware/)
+/*.apk
+
+# Private keys & local data
+ssh_keys/
+.workbuddy/
+.DS_Store
